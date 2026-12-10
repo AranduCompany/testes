@@ -61,6 +61,8 @@ jobs:
           print("Synthetic candidate verified:", os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_SHA"])
           PY
           test ! -f fixtures/fail-validate
+          # Synthetic interaction: individually green, combined candidate must fail.
+          test ! -f fixtures/interaction-trigger || { echo 'Incompatible synthetic combination'; exit 1; }
   presentation:
     runs-on: ubuntu-latest
     timeout-minutes: 5
