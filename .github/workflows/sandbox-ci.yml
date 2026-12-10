@@ -1,0 +1,74 @@
+name: Sandbox CI
+on:
+  pull_request:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
+permissions:
+  contents: read
+concurrency:
+  group: sandbox-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -f fixtures/fail-database
+          echo "Synthetic database check: $GITHUB_EVENT_NAME $GITHUB_SHA"
+  deploy-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -f fixtures/fail-boundaries
+          echo "Synthetic boundary check: $GITHUB_EVENT_NAME $GITHUB_SHA"
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 - <<'PY'
+          import json, os, subprocess
+          with open(os.environ["GITHUB_EVENT_PATH"]) as f:
+              event = json.load(f)
+          if os.environ["GITHUB_EVENT_NAME"] == "merge_group":
+              group = event["merge_group"]
+              assert event["action"] == "checks_requested"
+              assert group["head_sha"] == os.environ["GITHUB_SHA"]
+              assert group["base_ref"] == "refs/heads/main"
+              subprocess.run(["git", "merge-base", "--is-ancestor", group["base_sha"], group["head_sha"]], check=True)
+          elif os.environ["GITHUB_EVENT_NAME"] == "pull_request":
+              pr = event["pull_request"]
+              parents = subprocess.check_output(["git", "show", "-s", "--format=%P", "HEAD"], text=True).split()
+              assert parents == [pr["base"]["sha"], pr["head"]["sha"]]
+          else:
+              raise RuntimeError("unexpected event")
+          print("Synthetic candidate verified:", os.environ["GITHUB_EVENT_NAME"], os.environ["GITHUB_SHA"])
+          PY
+          test ! -f fixtures/fail-validate
+  presentation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -f fixtures/fail-presentation
+          echo "Synthetic presentation check: $GITHUB_EVENT_NAME $GITHUB_SHA"
